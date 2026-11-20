@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 900" width="1000" height="900" role="img" aria-label="决赛模型推理架构">
+  <title>决赛模型推理架构：每张图片单独计算 7 个信号，再线性融合判定</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; font-size: 13px; fill: #111827; }
+      .title { font-size: 17px; font-weight: 600; }
+      .head { font-size: 14px; font-weight: 600; }
+      .small { font-size: 12px; fill: #374151; }
+      .mono { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: #0c4a6e; }
+      .io { fill: #ffffff; stroke: #6b7280; stroke-width: 1.2; }
+      .frozen { fill: #f3f4f6; stroke: #9ca3af; stroke-width: 1.2; }
+      .trained { fill: #fff7ed; stroke: #f59e0b; stroke-width: 1.4; }
+      .signal { fill: #e0f2fe; stroke: #0284c7; stroke-width: 1.2; }
+      .group { fill: #fcfcfd; stroke: #d1d5db; stroke-width: 1.2; stroke-dasharray: 6 4; }
+      .line { stroke: #4b5563; stroke-width: 1.4; fill: none; }
+      .arrow { stroke: #4b5563; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1000" height="900" fill="#ffffff"/>
+
+  <text class="title" x="500" y="30" text-anchor="middle">决赛模型推理架构：每张图片单独算出 7 个信号，再线性融合判定</text>
+
+  <!-- input and decoding -->
+  <rect class="io" x="360" y="46" width="280" height="36" rx="6"/>
+  <text x="500" y="69" text-anchor="middle">输入：一张 JPG / PNG 图片</text>
+  <path class="arrow" d="M500,82 L500,100"/>
+  <rect class="io" x="290" y="102" width="420" height="36" rx="6"/>
+  <text x="500" y="125" text-anchor="middle">解码 · 按 EXIF 方向转正 · 转为 RGB（image_views.py）</text>
+  <path class="line" d="M500,138 L500,156 M175,156 L825,156"/>
+  <path class="arrow" d="M175,156 L175,176"/>
+  <path class="arrow" d="M500,156 L500,176"/>
+  <path class="arrow" d="M825,156 L825,176"/>
+
+  <!-- column 1: ViT-L -->
+  <rect class="group" x="20" y="178" width="310" height="452" rx="10"/>
+  <text class="head" x="175" y="200" text-anchor="middle">ViT-L 分支 · vitl_branch.py</text>
+
+  <rect class="io" x="35" y="212" width="280" height="44" rx="6"/>
+  <text x="175" y="230" text-anchor="middle">整图，长边缩放到 1920</text>
+  <text class="small" x="175" y="248" text-anchor="middle">最多放大 2 倍，边长取 16 的倍数</text>
+  <path class="arrow" d="M175,256 L175,270"/>
+  <rect class="frozen" x="35" y="272" width="280" height="34" rx="6"/>
+  <text x="175" y="294" text-anchor="middle">DINOv3 ViT-L/16，24 层全部冻结</text>
+  <path class="arrow" d="M175,306 L175,320"/>
+  <rect class="trained" x="35" y="322" width="280" height="44" rx="6"/>
+  <text x="175" y="340" text-anchor="middle">分块头 large，取最大分块分数</text>
+  <text class="small" x="175" y="358" text-anchor="middle">整图头：CLS 与分块均值拼接</text>
+  <path class="arrow" d="M175,366 L175,380"/>
+  <rect class="signal" x="97" y="382" width="58" height="24" rx="12"/>
+  <text class="mono" x="126" y="398" text-anchor="middle">c1920</text>
+  <rect class="signal" x="171" y="382" width="82" height="24" rx="12"/>
+  <text class="mono" x="212" y="398" text-anchor="middle">global1920</text>
+
+  <rect class="io" x="35" y="426" width="280" height="44" rx="6"/>
+  <text x="175" y="444" text-anchor="middle">4 个角窗口，各取边长的 3/5</text>
+  <text class="small" x="175" y="462" text-anchor="middle">每个窗口缩放到 448 × 448</text>
+  <path class="arrow" d="M175,470 L175,484"/>
+  <rect class="frozen" x="35" y="486" width="280" height="30" rx="6"/>
+  <text x="175" y="506" text-anchor="middle">前 16 层（冻结，两条路共用）</text>
+  <path class="line" d="M175,516 L175,526 M95,526 L239,526"/>
+  <path class="arrow" d="M95,526 L95,538"/>
+  <path class="arrow" d="M239,526 L239,538"/>
+  <rect class="frozen" x="35" y="540" width="120" height="44" rx="6"/>
+  <text x="95" y="558" text-anchor="middle">原始后 8 层</text>
+  <text class="small" x="95" y="576" text-anchor="middle">接 large 分块头</text>
+  <rect class="trained" x="163" y="540" width="152" height="44" rx="6"/>
+  <text x="239" y="558" text-anchor="middle">后 8 层 + LoRA</text>
+  <text class="small" x="239" y="576" text-anchor="middle">rank 8，接 LoRA 分块头</text>
+  <path class="arrow" d="M95,584 L95,596"/>
+  <path class="arrow" d="M239,584 L239,596"/>
+  <rect class="signal" x="65" y="598" width="60" height="24" rx="12"/>
+  <text class="mono" x="95" y="614" text-anchor="middle">zoom</text>
+  <rect class="signal" x="209" y="598" width="60" height="24" rx="12"/>
+  <text class="mono" x="239" y="614" text-anchor="middle">lora</text>
+
+  <!-- column 2: SigLIP -->
+  <rect class="group" x="345" y="178" width="310" height="452" rx="10"/>
+  <text class="head" x="500" y="200" text-anchor="middle">SigLIP 分支 · siglip_branch.py</text>
+  <rect class="io" x="360" y="212" width="280" height="44" rx="6"/>
+  <text x="500" y="230" text-anchor="middle">整图 + 同样的 4 个角窗口</text>
+  <text class="small" x="500" y="248" text-anchor="middle">每个视图缩放到 224 × 224</text>
+  <path class="arrow" d="M500,256 L500,270"/>
+  <rect class="frozen" x="360" y="272" width="280" height="34" rx="6"/>
+  <text x="500" y="294" text-anchor="middle">SigLIP base/16 视觉塔，冻结</text>
+  <path class="arrow" d="M500,306 L500,320"/>
+  <rect class="trained" x="360" y="322" width="280" height="44" rx="6"/>
+  <text x="500" y="340" text-anchor="middle">所有视图共用一个分块头</text>
+  <text class="small" x="500" y="358" text-anchor="middle">每个视图取最大分块分数</text>
+  <path class="line" d="M500,366 L500,374 M430,374 L570,374"/>
+  <path class="arrow" d="M430,374 L430,382"/>
+  <path class="arrow" d="M570,374 L570,382"/>
+  <rect class="signal" x="374" y="384" width="112" height="24" rx="12"/>
+  <text class="mono" x="430" y="400" text-anchor="middle">siglip_whole</text>
+  <rect class="signal" x="514" y="384" width="112" height="24" rx="12"/>
+  <text class="mono" x="570" y="400" text-anchor="middle">siglip_crop</text>
+  <text class="small" x="430" y="428" text-anchor="middle">整图视图</text>
+  <text class="small" x="570" y="428" text-anchor="middle">4 个窗口中的最大值</text>
+
+  <!-- column 3: detector -->
+  <rect class="group" x="670" y="178" width="310" height="452" rx="10"/>
+  <text class="head" x="825" y="200" text-anchor="middle">检测分支 · detector_branch.py</text>
+  <rect class="trained" x="685" y="212" width="280" height="44" rx="6"/>
+  <text x="825" y="230" text-anchor="middle">YOLO26m 火焰检测器（本队训练）</text>
+  <text class="small" x="825" y="248" text-anchor="middle">输入 1920，置信度 ≥ 0.005，最多 16 个框</text>
+  <path class="arrow" d="M825,256 L825,270"/>
+  <rect class="io" x="685" y="272" width="280" height="44" rx="6"/>
+  <text x="825" y="290" text-anchor="middle">每个框各扩半个框后裁图，边长至少 64</text>
+  <text class="small" x="825" y="308" text-anchor="middle">裁图和整图等比缩放，补边成 336 × 336</text>
+  <path class="arrow" d="M825,316 L825,330"/>
+  <rect class="frozen" x="685" y="332" width="280" height="44" rx="6"/>
+  <text x="825" y="350" text-anchor="middle">DINOv2 B/14，冻结</text>
+  <text class="small" x="825" y="368" text-anchor="middle">框、整图、差的绝对值、乘积，共 3072 维</text>
+  <path class="arrow" d="M825,376 L825,390"/>
+  <rect class="trained" x="685" y="392" width="280" height="34" rx="6"/>
+  <text x="825" y="414" text-anchor="middle">线性复查器 + sigmoid，得到 q</text>
+  <path class="arrow" d="M825,426 L825,440"/>
+  <rect class="io" x="685" y="442" width="280" height="44" rx="6"/>
+  <text x="825" y="460" text-anchor="middle">所有框中 √置信度 × q 的最大值</text>
+  <text class="small" x="825" y="478" text-anchor="middle">没有检测框时为 0</text>
+  <path class="arrow" d="M825,486 L825,500"/>
+  <rect class="signal" x="780" y="502" width="90" height="24" rx="12"/>
+  <text class="mono" x="825" y="518" text-anchor="middle">detector</text>
+
+  <!-- fusion and decision -->
+  <path class="line" d="M175,630 L175,652 M500,630 L500,652 M825,630 L825,652 M175,652 L825,652"/>
+  <path class="arrow" d="M500,652 L500,670"/>
+  <rect class="trained" x="230" y="672" width="540" height="46" rx="6"/>
+  <text x="500" y="691" text-anchor="middle">线性融合：分数 = bias + Σ 系数 × 7 个信号</text>
+  <text class="small" x="500" y="709" text-anchor="middle">系数、bias 和阈值都写在 02-权重/fusion.json</text>
+  <path class="arrow" d="M500,718 L500,736"/>
+  <rect class="io" x="290" y="738" width="420" height="36" rx="6"/>
+  <text x="500" y="761" text-anchor="middle">分数 ≥ 阈值 → 1（有火），否则 0（安全）</text>
+  <path class="arrow" d="M500,774 L500,792"/>
+  <rect class="io" x="250" y="794" width="500" height="36" rx="6"/>
+  <text x="500" y="817" text-anchor="middle">输出 JSON：{"predictions": {"图片名": 0 或 1}}</text>
+
+  <!-- legend -->
+  <rect class="frozen" x="40" y="854" width="22" height="14" rx="3"/>
+  <text class="small" x="70" y="866">公开预训练权重，冻结</text>
+  <rect class="trained" x="215" y="854" width="22" height="14" rx="3"/>
+  <text class="small" x="245" y="866">本队训练的参数</text>
+  <rect class="signal" x="360" y="854" width="22" height="14" rx="7"/>
+  <text class="small" x="390" y="866">7 个逐图信号</text>
+  <text class="small" x="500" y="866">同一张图单独运行、换目录或改变顺序，结果都相同</text>
+</svg>

@@ -1,0 +1,14 @@
+{
+  "python": "3.12.3",
+  "os": "Ubuntu 22.04.5 LTS",
+  "framework": "2.8.0+cu128",
+  "cuda": "12.8",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "gpu_total_bytes": 101974081536,
+  "two_image_peak_cuda_reserved_bytes": 3804233728,
+  "two_image_peak_process_rss_bytes": 3089408000,
+  "host_physical_ram_bytes": 1081795903488,
+  "ipv4_ipv6_kernel_blocked": true,
+  "relocation_subset_reverse_order": true,
+  "corrupt_input_rejected": true
+}

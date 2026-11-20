@@ -1,0 +1,16 @@
+# Pin line endings so committed bytes, packaged bytes and SHA-256 sums are the
+# same on Windows and in CI. This checkout has core.autocrlf=true, so without
+# this file the worktree holds CRLF and a locally assembled package would hash
+# differently from the one CI builds on Linux.
+* text=auto eol=lf
+
+# Real binaries: never convert, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.docx binary
+*.zip binary
+*.pt binary
+*.pth binary
+*.safetensors binary

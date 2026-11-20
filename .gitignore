@@ -1,0 +1,49 @@
+# 训练输入：dataset/ external/ backbones/ init/
+data/
+
+# 训练过程：每次一个目录
+runs/
+
+# 打包输出：submission/ 与 zip
+out/
+
+# 冻结权重：7 个张量 + MANIFEST.json
+dist/weights/
+
+# 200 张自测图 + 结果
+dist/selftest/
+
+# 模型张量：任何位置都不进 Git
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.onnx
+*.engine
+*.tflite
+*.zip
+
+# jj 的本地状态（操作日志/索引/工作副本），与 .git 同类，永不入仓
+.jj/
+
+# 旧的训练仓库副本（代码抽完后即可删除）
+flamewatch/
+
+# Python / 环境 / 工具
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.~lock.*
+附件2：*.docx
+*.log

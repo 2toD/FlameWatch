@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" role="img" aria-label="训练进度">
+  <title>训练进度：三轮采用版本的五折嵌套漏报、误报，以及整目录推理用时</title>
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; font-size: 13px; fill: #111827; }
+      .title { font-size: 17px; font-weight: 600; }
+      .head { font-size: 14px; font-weight: 600; }
+      .small { font-size: 12px; fill: #374151; }
+      .value { font-size: 12px; font-weight: 600; fill: #111827; }
+      .axis { stroke: #9ca3af; stroke-width: 1.2; }
+      .grid { stroke: #e5e7eb; stroke-width: 1; }
+      .group { fill: #fcfcfd; stroke: #d1d5db; stroke-width: 1.2; stroke-dasharray: 6 4; }
+      .miss { fill: #f59e0b; }
+      .alarm { fill: #0284c7; }
+      .time { fill: #94a3b8; }
+      .now { fill: #475569; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1000" height="480" fill="#ffffff"/>
+  <text class="title" x="500" y="30" text-anchor="middle">训练进度：第一轮到第三轮的采用版本</text>
+
+  <!-- panel 1: nested errors on the 1,100 official training images -->
+  <rect class="group" x="20" y="48" width="470" height="392" rx="10"/>
+  <text class="head" x="255" y="72" text-anchor="middle">五折嵌套验证的漏报和误报（张）</text>
+  <rect class="miss" x="150" y="84" width="14" height="12" rx="2"/>
+  <text class="small" x="170" y="95">漏报（共 864 张有火）</text>
+  <rect class="alarm" x="300" y="84" width="14" height="12" rx="2"/>
+  <text class="small" x="320" y="95">误报（共 236 张无火）</text>
+  <line class="grid" x1="50" y1="130" x2="470" y2="130"/>
+  <line class="grid" x1="50" y1="196.7" x2="470" y2="196.7"/>
+  <line class="grid" x1="50" y1="263.3" x2="470" y2="263.3"/>
+  <line class="axis" x1="50" y1="330" x2="470" y2="330"/>
+  <text class="small" x="44" y="134" text-anchor="end">60</text>
+  <text class="small" x="44" y="200.7" text-anchor="end">40</text>
+  <text class="small" x="44" y="267.3" text-anchor="end">20</text>
+  <text class="small" x="44" y="334" text-anchor="end">0</text>
+
+  <rect class="miss" x="94" y="136.7" width="40" height="193.3"/>
+  <text class="value" x="114" y="131" text-anchor="middle">58</text>
+  <rect class="alarm" x="142" y="276.7" width="40" height="53.3"/>
+  <text class="value" x="162" y="271" text-anchor="middle">16</text>
+  <text x="138" y="352" text-anchor="middle">第一轮 A</text>
+  <text class="small" x="138" y="370" text-anchor="middle">Youden 0.865</text>
+  <text class="small" x="138" y="387" text-anchor="middle">召回率 93.3%</text>
+  <text class="small" x="138" y="404" text-anchor="middle">误报率 6.8%</text>
+
+  <rect class="miss" x="234" y="163.3" width="40" height="166.7"/>
+  <text class="value" x="254" y="158" text-anchor="middle">50</text>
+  <rect class="alarm" x="282" y="290" width="40" height="40"/>
+  <text class="value" x="302" y="284" text-anchor="middle">12</text>
+  <text x="278" y="352" text-anchor="middle">第二轮 R2n</text>
+  <text class="small" x="278" y="370" text-anchor="middle">Youden 0.891</text>
+  <text class="small" x="278" y="387" text-anchor="middle">召回率 94.2%</text>
+  <text class="small" x="278" y="404" text-anchor="middle">误报率 5.1%</text>
+
+  <rect class="miss" x="374" y="186.7" width="40" height="143.3"/>
+  <text class="value" x="394" y="181" text-anchor="middle">43</text>
+  <rect class="alarm" x="422" y="300" width="40" height="30"/>
+  <text class="value" x="442" y="294" text-anchor="middle">9</text>
+  <text x="418" y="352" text-anchor="middle">第三轮 R3p（当前）</text>
+  <text class="small" x="418" y="370" text-anchor="middle">Youden 0.912</text>
+  <text class="small" x="418" y="387" text-anchor="middle">召回率 95.0%</text>
+  <text class="small" x="418" y="404" text-anchor="middle">误报率 3.8%</text>
+  <text class="small" x="255" y="428" text-anchor="middle">1,100 张官方训练图，按 736 个画面组分 5 折，每张图由没见过它的模型打分</text>
+
+  <!-- panel 2: offline directory run on the 200 self-test images -->
+  <rect class="group" x="510" y="48" width="470" height="392" rx="10"/>
+  <text class="head" x="745" y="72" text-anchor="middle">断网整目录推理 200 张的用时（秒）</text>
+  <text class="small" x="745" y="95" text-anchor="middle">RTX PRO 6000，一个进程依次处理 200 张</text>
+  <line class="grid" x1="540" y1="130" x2="960" y2="130"/>
+  <line class="grid" x1="540" y1="230" x2="960" y2="230"/>
+  <line class="axis" x1="540" y1="330" x2="960" y2="330"/>
+  <text class="small" x="534" y="134" text-anchor="end">200</text>
+  <text class="small" x="534" y="234" text-anchor="end">100</text>
+  <text class="small" x="534" y="334" text-anchor="end">0</text>
+
+  <rect class="time" x="598" y="162.7" width="60" height="167.3"/>
+  <text class="value" x="628" y="157" text-anchor="middle">167.3</text>
+  <text x="628" y="352" text-anchor="middle">第一轮 A</text>
+  <text class="small" x="628" y="370" text-anchor="middle">9 个信号</text>
+  <text class="small" x="628" y="387" text-anchor="middle">单图显存 4,376 MiB</text>
+
+  <rect class="time" x="738" y="144.4" width="60" height="185.6"/>
+  <text class="value" x="768" y="139" text-anchor="middle">185.6</text>
+  <text x="768" y="352" text-anchor="middle">第二轮 R2n</text>
+  <text class="small" x="768" y="370" text-anchor="middle">9 个信号，YOLO 输入 1920</text>
+  <text class="small" x="768" y="387" text-anchor="middle">单图显存 4,696 MiB</text>
+
+  <rect class="now" x="878" y="218.3" width="60" height="111.7"/>
+  <text class="value" x="908" y="213" text-anchor="middle">111.7</text>
+  <text x="908" y="352" text-anchor="middle">第三轮 R3p（当前）</text>
+  <text class="small" x="908" y="370" text-anchor="middle">7 个信号</text>
+  <text class="small" x="908" y="387" text-anchor="middle">单图显存 4,314 MiB</text>
+  <text class="small" x="745" y="428" text-anchor="middle">200 张自测图，单图和整目录两种方式结果逐张一致</text>
+
+  <text class="small" x="500" y="466" text-anchor="middle">数值均为开发评估，不代表决赛内测成绩</text>
+</svg>

@@ -1,0 +1,162 @@
+name: verify and package
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      dist_archive_url:
+        description: Optional URL of a dist bundle (zip) holding weights/selftest/forms
+        required: false
+        type: string
+      dist_archive_sha256:
+        description: SHA-256 of dist_archive_url, when supplied
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DIST_ARCHIVE_URL: ${{ inputs.dist_archive_url || vars.DIST_ARCHIVE_URL }}
+  DIST_ARCHIVE_SHA256: ${{ inputs.dist_archive_sha256 || vars.DIST_ARCHIVE_SHA256 }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.8"
+
+      - name: Lock file matches pyproject
+        run: uv lock --check
+
+      - name: Compile every module
+        run: python -m compileall -q src tests
+
+      - name: requirements.txt is in sync with uv.lock
+        run: python src/scripts/dev/export_requirements.py --check
+
+      - name: Unit tests (no GPU, no torch install)
+        run: python -m unittest discover -s tests -v
+
+      - name: Inference tree carries no training or download code
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -rInE 'optimizer|\.backward\(\)|--train\b|load_state_dict_from_url|urlopen|requests\.' \
+               src/inference; then
+            echo '::error::training or network code found in src/inference'; exit 1
+          fi
+          if find src/inference -name '__pycache__' -o -name '*.pyc' | grep -q .; then
+            echo '::error::build leftovers in src/inference'; exit 1
+          fi
+
+  package:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.8"
+
+      - name: Restore optional dist bundle
+        if: env.DIST_ARCHIVE_URL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          curl --fail --location --retry 3 "$DIST_ARCHIVE_URL" --output /tmp/flamewatch-dist.zip
+          if [ -n "${DIST_ARCHIVE_SHA256:-}" ]; then
+            printf '%s  %s\n' "$DIST_ARCHIVE_SHA256" /tmp/flamewatch-dist.zip | sha256sum --check
+          fi
+          unzip -q -o /tmp/flamewatch-dist.zip -d dist
+
+      - name: Report available inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '## Package inputs'
+            echo
+            for path in dist/weights dist/selftest dist/承诺书.pdf dist/信息核对表.xlsx; do
+              if [ -e "$path" ]; then echo "- $path: present"; else echo "- $path: missing"; fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -d dist/weights ]; then
+            echo '::warning::no weights on this runner; the artifact is a layout test, not a deliverable'
+          fi
+
+      - name: Assemble package
+        run: |
+          uv run --no-project python src/scripts/dev/package_submission.py \
+            --output out/submission \
+            --archive out/flamewatch-package.zip
+
+      - name: Verify the assembled package
+        shell: bash
+        run: |
+          set -euo pipefail
+          top=out/submission
+          mapfile -t entries < <(find "$top" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+          printf 'top level: %s\n' "${entries[*]}"
+          [ "${#entries[@]}" -eq 6 ] || { echo '::error::expected exactly six top-level directories'; exit 1; }
+          for name in "${entries[@]}"; do
+            [ -d "$top/$name" ] || { echo "::error::not a directory: $name"; exit 1; }
+          done
+          [ -f "$top/03-运行说明/requirements.txt" ] || { echo '::error::missing requirements.txt'; exit 1; }
+          [ -f "$top/03-运行说明/SHA256SUMS" ] || { echo '::error::missing SHA256SUMS'; exit 1; }
+          ( cd "$top" && sha256sum -c 03-运行说明/SHA256SUMS >/dev/null )
+          echo 'SHA256SUMS verified'
+          if find "$top/01-代码" \( -name 'training' -o -name 'tests' -o -name '__pycache__' \) | grep -q .; then
+            echo '::error::non-inference tree inside 01-代码'; exit 1
+          fi
+          python "$top/01-代码/inference/infer_directory.py" --help >/dev/null
+          python "$top/03-运行说明/selftest.py" --help >/dev/null
+          echo 'entry points import cleanly'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flamewatch-package-${{ github.ref_name }}
+          path: out/flamewatch-package.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Refuse to publish a tagged release without weights
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find out/submission/02-权重 -type f \( -name '*.pt' -o -name '*.pth' -o -name '*.safetensors' \) -print -quit | grep -q .; then
+            echo 'tagged release: weights present'
+          else
+            echo '::error::tagged release has no weights in 02-权重'
+            exit 1
+          fi
+
+      - name: Check the GitHub Release asset limit
+        id: size
+        shell: bash
+        run: |
+          set -euo pipefail
+          bytes=$(stat -c '%s' out/flamewatch-package.zip)
+          echo "- package size: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bytes" -lt 1900000000 ]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::package exceeds the practical Release asset limit; publish it on external storage'
+          fi
+
+      - name: Publish the package
+        if: startsWith(github.ref, 'refs/tags/') && steps.size.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: out/flamewatch-package.zip

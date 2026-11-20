@@ -1,0 +1,12 @@
+.git
+.venv
+out
+build
+data
+runs
+dist
+tests
+flamewatch
+*.zip
+__pycache__
+*.py[cod]
