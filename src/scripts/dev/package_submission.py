@@ -273,7 +273,7 @@ def verify_layout(package: Path) -> None:
             raise PackagingError(f"non-inference tree leaked into 01-代码: {forbidden}")
 
 
-def assemble(output: Path, *, require_weights: bool, require_forms: bool) -> dict:
+def assemble(output: Path, *, require_weights: bool, require_forms: bool, require_selftest: bool = False) -> dict:
     if output.exists():
         raise PackagingError(f"output already exists: {output}")
     if not (ROOT / "src" / "inference").is_dir():
@@ -310,7 +310,11 @@ def assemble(output: Path, *, require_weights: bool, require_forms: bool) -> dic
 
     copy_tree(ROOT / "dist" / "selftest", output / "04-自测数据与结果")
     if not (output / "04-自测数据与结果" / "images").is_dir():
-        raise PackagingError("dist/selftest/images is missing")
+        # Like the weights, the 200 self-test images are not in Git; a checkout without them
+        # (CI) still assembles the layout, a release passes --require-selftest.
+        if require_selftest:
+            raise PackagingError("dist/selftest/images is missing")
+        print("warning: dist/selftest/images is missing; 04-自测数据与结果 holds no self-test images", file=sys.stderr)
 
     forms_missing = []
     pledge = one_file(ROOT / "dist", ".pdf")
@@ -366,10 +370,12 @@ def main() -> int:
     parser.add_argument("--archive", type=Path, help="also write a ZIP containing the package")
     parser.add_argument("--require-weights", action="store_true", help="fail when 02-权重 lacks the 7 tensors")
     parser.add_argument("--require-forms", action="store_true", help="fail when the signed PDF or the table is missing")
+    parser.add_argument("--require-selftest", action="store_true", help="fail when dist/selftest/images is missing")
     args = parser.parse_args()
     try:
         output = args.output.resolve()
-        info = assemble(output, require_weights=args.require_weights, require_forms=args.require_forms)
+        info = assemble(output, require_weights=args.require_weights, require_forms=args.require_forms,
+                        require_selftest=args.require_selftest)
         if args.archive:
             archive(output, args.archive.resolve())
             print(f"archived {args.archive.resolve()}")

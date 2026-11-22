@@ -83,7 +83,7 @@ uv run python src/scripts/dev/package_submission.py --output out/submission --ar
 # 正式发布：要求权重与签字件齐全
 uv run --with pypdf==6.1.1 python src/scripts/dev/package_submission.py \
   --output out/final --archive "out/算法挑战赛_<队>_<队长>_决赛材料.zip" \
-  --require-weights --require-forms
+  --require-weights --require-forms --require-selftest
 ```
 
 映射关系写死在 `package_submission.py` 的常量里，`tests/test_package_layout.py` 与 CI 校验同一份表：
@@ -100,8 +100,8 @@ uv run --with pypdf==6.1.1 python src/scripts/dev/package_submission.py \
 | `dist/信息核对表.xlsx` | `06-信息核对表/信息核对表.xlsx`（同上） |
 
 打包会拒绝：六目录不符、`01-代码` 缺失入口、`02-权重` 权重不全、`MANIFEST.json` 与权重或
-`config/` 哈希不符、`dist/` 下出现第二个 PDF/XLSX。缺权重/缺签字件默认只 warning
-（`--require-weights` / `--require-forms` 才失败）。
+`config/` 哈希不符、`dist/` 下出现第二个 PDF/XLSX。缺权重/缺签字件/缺自测图默认只 warning
+（`--require-weights` / `--require-forms` / `--require-selftest` 才失败）。
 
 ## 数据与权重的摆放
 
