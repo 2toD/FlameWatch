@@ -22,6 +22,8 @@ permissions:
 env:
   DIST_ARCHIVE_URL: ${{ inputs.dist_archive_url || vars.DIST_ARCHIVE_URL }}
   DIST_ARCHIVE_SHA256: ${{ inputs.dist_archive_sha256 || vars.DIST_ARCHIVE_SHA256 }}
+  # Bytecode from compileall and the tests goes outside the tree, so the leftover checks see only the checkout.
+  PYTHONPYCACHEPREFIX: /tmp/flamewatch-pycache
 
 jobs:
   verify:
