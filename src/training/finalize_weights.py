@@ -83,7 +83,8 @@ def main() -> int:
     for name in WEIGHT_FILES:
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if source != target:
+        # A run folder may hold hard links to the files already in place (cp -al); copying onto itself fails.
+        if source != target and not (destination.exists() and destination.samefile(source / name)):
             shutil.copy2(source / name, destination)
         if sha256(destination) != manifest["files"][name]:
             raise SystemExit(f"checksum mismatch for {name}")

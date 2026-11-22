@@ -34,6 +34,7 @@ SCHEMA = "flamewatch.finals.siglip-heads.v1"
 BACKBONE_DIR = "siglip"
 HEADS_FILE = "siglip_heads.pt"
 BACKBONE_FILES = ("config.json", "model.safetensors", "preprocessor_config.json")
+CONFIG_FILES = ("config.json", "preprocessor_config.json")  # JSON read from the config directory
 PATCH = 16
 
 
@@ -84,7 +85,9 @@ def load_backbone(directory: Path, config_directory: Path, device: torch.device)
 
     require((directory / "model.safetensors").is_file(),
             f"missing SigLIP weights: {directory / 'model.safetensors'}")
-    for name in BACKBONE_FILES:
+    # The weights live in `directory` (checked above); only the JSON files must sit in the config directory,
+    # which is config/siglip in the repository and the same folder as the weights in the package.
+    for name in CONFIG_FILES:
         require((config_directory / name).is_file(), f"missing SigLIP file: {config_directory / name}")
 
     full_config = json.loads((config_directory / "config.json").read_text(encoding="utf-8"))
