@@ -48,7 +48,7 @@ cp -al $A/flamewatch-finals-r1/run/official200-replay-v1/package/04-自测数据
 
 `cp -al` 是硬链接：同一文件系统内不占第二份空间，且删掉仓库里的链接不影响原件。
 
-## 提交版的权重身份（已核对）
+## 上一提交版的权重身份（已核对）
 
 `flamewatch-finals-r3/package/02-权重/` 的 7 个张量与 3 个配置，与旧提交包清单 `dist/metadata/legacy-SHA256SUMS` **完全一致**：
 
@@ -65,18 +65,18 @@ cp -al $A/flamewatch-finals-r1/run/official200-replay-v1/package/04-自测数据
 注意：提交版的 `vitl_heads.pt` 是**裁剪过**的 3.72 MB 版本（第三轮去掉了不再使用的 1024 尺度分类头）；
 早期轮次的同名文件是 4.25 MB，哈希不同，不要互相替换。
 
-## 第五轮（r5-T4，当前 main）的权重身份
+## 当前版的权重身份
 
-第五轮只替换 `vitl_heads.pt`（LoRA 尾部及其头重训，large/global 头不变）和 `config/fusion.json`，其余 6 个张量与上表相同。
-训练过程在 `runs/r5/`（不进 Git），上表的第三轮文件备份在 `runs/r5/backup_r3p/`。
+当前版只替换 `vitl_heads.pt`（用 `fit_lora.py` 重训 LoRA 尾部及其头，large/global 头不变）和 `config/fusion.json`，
+其余 6 个张量与上表相同。上表的文件备份在训练目录 `runs/lora-tiles/backup-prev/`（不进 Git）。
 
 | 文件 | sha256 |
 | --- | --- |
 | `vitl_heads.pt` | `2a6cc0200d9a7f5384cb7a768cc73e6f40d3192ede4e5ad885c3800d635449b5` |
 | `config/fusion.json` | `540410243372d7e4d4734bb0a50821325df46cbcdfc63ae80131d9404de4e796` |
 
-恢复第五轮权重：`runs/r5/final/T4/weights/vitl_heads.pt` → `dist/weights/vitl_heads.pt`，再运行
-`finalize_weights.py --to dist/weights --tag r5-T4 --force` 重写 `MANIFEST.json`。
+恢复：`runs/lora-tiles/final/weights/vitl_heads.pt` → `dist/weights/vitl_heads.pt`，再运行
+`finalize_weights.py --to dist/weights --force` 重写 `MANIFEST.json`。
 
 ## 不进 Git 的原因
 

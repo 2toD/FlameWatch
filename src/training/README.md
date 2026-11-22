@@ -53,29 +53,32 @@ uv run python src/training/finalize_weights.py --from "$RUN/weights" --to dist/w
 `finals_crossfit.py` 三个子命令：`score`（给某一折打分）、`fuse`（选方案并写 fusion.json）、
 `evaluate`（把冻结的融合用到考卷分数上）。`score` 需要 `--weights`；不再需要 `--package`。
 
-## 第五轮（r5）：只重训单个分支
+## 单分支重训（当前版的 LoRA）
 
-第五轮不重跑整套 `finals_fit.py`，而是逐个分支重训、只替换对应的外折分数，其余分数沿用第二轮的外折表
-（`/root/autodl-tmp/flamewatch-finals-r2/oof/R2`，可用 `FLAMEWATCH_BASELINE_OOF` 改）。
+不重跑整套 `finals_fit.py`，只重训一个分支，再用它的外折分数替换已有外折表里的对应列。
 
 | 脚本 | 作用 |
 | --- | --- |
-| `r5_lora.py` | 保留已有 large/global 头，只重训 LoRA 尾部及其头；`--tiles N` 另用 4×3 细分小块训练 |
-| `r5_yolo.py` | YOLO26m 按推理分辨率 1920 训练（30 轮、AMP），只用官方行 |
-| `r5_score.py` | 只给选定分支（vitl/siglip/detector）在某一留出折上打分 |
-| `r5_eval.py` | 把不同轮次的外折分数拼成变体，做嵌套按组交叉验证 |
-| `r5_fuse.py` | 基线与候选的嵌套估计、按画面组配对重抽样，并写出候选的 `fusion.json` 与回执 |
-
-选中的 T4（准确率 96.09%、F1 0.9749，基线 95.27%、0.9693）：
+| `fit_lora.py` | 保留已有 large/global 头，只重训 LoRA 尾部及其头；默认 4 轮、加 4×3 细分小块 |
+| `score_fold.py` | 只给选定分支（vitl/siglip/detector）在某一留出折上打分 |
+| `compare_fusion.py` | `compare`：比较各组分数的嵌套交叉验证结果（可对基线做按画面组配对重抽样）；`freeze`：写出选定组的 `fusion.json` |
 
 ```bash
-# 每折：r5_lora.py --select fold --sites data/dataset/sites.json --fold K --epochs 4 --tiles 4 \
-#        --heads-from <第二轮该折的 vitl_heads.pt>；再 r5_score.py --branches vitl
-# 全量：
-uv run python src/training/r5_lora.py --dataset data/dataset --weights "$RUN/weights" --select all \
-    --heads-from <第三轮提交版 vitl_heads.pt> --epochs 4 --tiles 4
-uv run python src/training/r5_fuse.py cand.json "$RUN/fusion.json" "$RUN/fuse-receipt.json"
+# 每折 K：用该折上一版的 vitl_heads.pt 作起点，训练后只给 vitl 分支打分
+uv run python src/training/fit_lora.py --dataset data/dataset --weights "$RUN/folds/$K" \
+    --select fold --sites data/dataset/sites.json --fold $K --heads-from <该折上一版 vitl_heads.pt>
+uv run python src/training/score_fold.py --dataset data/dataset --sites data/dataset/sites.json \
+    --weights "$RUN/folds/$K" --fold $K --branches vitl --out "$RUN/oof/oof-$K.json"
+# spec.json：{"基线": {"c1920": 旧外折目录, ...}, "新": {..., "lora": "$RUN/oof", ...}}
+uv run python src/training/compare_fusion.py compare spec.json --baseline 基线
+uv run python src/training/compare_fusion.py freeze spec.json --variant 新 \
+    --fusion "$RUN/fusion.json" --receipt "$RUN/fusion-receipt.json"   # 确认后再复制到 config/
+# 全量
+uv run python src/training/fit_lora.py --dataset data/dataset --weights "$RUN/weights" --select all \
+    --heads-from dist/weights/vitl_heads.pt
 ```
+
+当前版：准确率 96.09%、F1 0.9749；上一版 95.27%、0.9693（同一套 5 折的嵌套估计）。
 
 ## 自测（必须在冻结之后）
 
