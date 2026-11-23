@@ -27,4 +27,11 @@ uv run --with pypdf==6.1.1 python src/scripts/dev/package_submission.py \
   --require-weights --require-forms --require-selftest
 ```
 
+## 决赛优化时间线
+
+- 11/19（第 1 轮）：用 1,100 张官方图建立按画面分组的五折基线。
+- 11/20（第 2 至 4 轮）：R2n 加入难负例，R3p 将推理精简到 7 个信号。第 4 轮加入外部图后官方误报增多，沿用 R3p。
+- 11/22（第 5 轮）：T4 用细分图块重训 LoRA。
+- 11/23（第 6 轮）：N6 加入初赛 testA 的 4,594 张无火图，重训分类头、LoRA 和复核器。
+
 训练和校准见[训练说明](src/training/README.md)；第三方代码来源与许可见 [docs/vendor.md](docs/vendor.md)。
