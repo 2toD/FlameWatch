@@ -2,7 +2,8 @@
 
 Official rows come from the SHA-pinned rows.json: the original 880-image training split, all 1,100
 images, or every site fold except one (cross-fitting). External public rows, when given, join the
-SigLIP, ViT-L and rechecker training; the YOLO detector always trains on official rows only.
+SigLIP, ViT-L and rechecker training; the YOLO detector always trains on official rows only. An external
+row that carries a site fold (finals_testset_rows.py) is held out with that fold like an official row.
 
 --recipe r1 reproduces the first-round heads. --recipe r2 adds greyscale copies of colour images, the
 background patches the previous round's heads (--mine-from) scored highest, the enlarged ViT-L tiles,
@@ -77,8 +78,12 @@ def colourful(image):
     return float((np.abs(a[..., 0] - a[..., 1]) + np.abs(a[..., 1] - a[..., 2]) + np.abs(a[..., 0] - a[..., 2])).mean()) / 3 >= 4
 
 
-def versions(image, recipe):
-    """The image, and in recipes r2 and r3 also a greyscale copy of a colour image, as night cameras record."""
+def versions(image, recipe, row=None):
+    """The image, and in recipes r2 and r3 also a greyscale copy of a colour image, as night cameras record.
+
+    A row marked augment=False (the preliminary test rows of finals_testset_rows.py) keeps only the image itself."""
+    if row is not None and row.get('augment') is False:
+        return [image]
     return [image, grey(image)] if recipe != 'r1' and colourful(image) else [image]
 
 
@@ -141,7 +146,7 @@ def fit_siglip(weights, config, rows, device, recipe='r1', miner=None):
     samples = ([], []); rng = np.random.default_rng(SEED)
     for row in rows:
         image = decode(row['path']); regions = view_regions(*image.size)
-        for view in versions(image, recipe):
+        for view in versions(image, recipe, row):
             batch = torch.stack([preprocess(view_image(view, r)) for r in regions]).to(device)
             with torch.no_grad():
                 feats = patch_tokens(model, batch, grid)
@@ -156,12 +161,14 @@ def fit_siglip(weights, config, rows, device, recipe='r1', miner=None):
                        'backbone_sha256': sha256_file(weights / BACKBONE_DIR / 'model.safetensors'), 'head': head.cpu().state_dict()})
 
 
-def fit_vitl(weights, rows, device, recipe='r1', miner=None):
+def fit_vitl(weights, rows, device, recipe='r1', miner=None, heads_only=False):
+    """Large and global heads, then the LoRA tail; with heads_only, the two heads alone go to vitl_large_global.pt
+    (merge_vitl_heads.py combines them with the LoRA of fit_lora.py)."""
     from image_views import decode, windows
     from siglip_branch import PatchHead
     from vitl_branch import SIZE, ViTLBranch, pixels
 
-    out = weights / 'vitl_heads.pt'
+    out = weights / ('vitl_large_global.pt' if heads_only else 'vitl_heads.pt')
     if out.exists(): raise FileExistsError(out)
     branch = ViTLBranch(weights, device, fitted=False); rng = np.random.default_rng(SEED)
     mine = None
@@ -174,9 +181,11 @@ def fit_vitl(weights, rows, device, recipe='r1', miner=None):
             raise SystemExit('recipe r2 needs the training-time vitl_branch (tile_regions / '
                              'ViTLBranch.tiles); it is not part of the submitted inference code. '
                              'Use --recipe r3.')
-        mine = nn.ModuleDict({name: PatchHead(width, 128) for name, width in
-                              [('large', 1024), ('small', 1024), ('global', 2048), ('lora', 1024)]})
-        mine.load_state_dict(torch.load(miner / 'vitl_heads.pt', map_location='cpu', weights_only=True)['heads'])
+        # Any earlier vitl_heads.pt mines: round-2 files also hold the c1024 ('small') head, later ones do not.
+        state = torch.load(miner / 'vitl_heads.pt', map_location='cpu', weights_only=True)['heads']
+        width = {'large': 1024, 'small': 1024, 'global': 2048, 'lora': 1024}
+        mine = nn.ModuleDict({name: PatchHead(width[name], 128) for name in sorted({k.split('.')[0] for k in state})})
+        mine.load_state_dict(state)
         mine.eval().to(device)
 
     def scored(key, tokens):
@@ -189,7 +198,7 @@ def fit_vitl(weights, rows, device, recipe='r1', miner=None):
     stores = {k: ([], []) for k in (*(key for key, _ in scales), 'global')}
     for row in rows:
         image = decode(row['path']); boxes = crop_boxes(row['boxes'], image.size, (0, 0, *image.size))
-        for view in versions(image, recipe):
+        for view in versions(image, recipe, row):
             for key, cap in scales:
                 patch, whole, grid = branch.full(view, cap)
                 sample_patch(patch, boxes, grid, stores[key], rng, scored(key, patch))
@@ -200,6 +209,10 @@ def fit_vitl(weights, rows, device, recipe='r1', miner=None):
             raise SystemExit('recipe r2 needs the training-time vitl_branch; use --recipe r3')
     for key, store in stores.items(): fit_mlp(branch.heads[key], store, device)
     del stores
+    if heads_only:
+        kept = {k: v for k, v in branch.heads.cpu().state_dict().items() if k.split('.')[0] in ('large', 'global')}
+        atomic_torch(out, {'heads': kept})
+        return
     # Initialise from a freshly supervised head, then jointly optimise the rank-8 adapters and this head.
     head = branch.heads['lora']; head.load_state_dict(branch.heads['large'].state_dict())
     opt = torch.optim.AdamW([{'params': branch.adapters.parameters(), 'lr': 0.0002},
@@ -295,7 +308,7 @@ def fit_detector(weights, data, rows, extra, device, init, run, yolo_from, recip
                 if best >= 0.3 or not crop_boxes(row['boxes'], im.size, box):
                     boxes.append(box); labels.append(int(best >= 0.3))
         if boxes:
-            for view in versions(im, recipe):
+            for view in versions(im, recipe, row):
                 for i in range(0,len(boxes),12): x.append(encoder.features(view,boxes[i:i+12]).cpu())
                 y.extend(labels)
     x=torch.cat(x); y=torch.tensor(y,dtype=torch.float32); head=nn.Linear(3072,1).to(device)
@@ -336,10 +349,11 @@ def official_rows(data, select, sites, fold):
     return [dict(r, path=data/r['file']) for r in chosen]
 
 
-def external_rows(rows_file, data):
+def external_rows(rows_file, data, fold=None):
+    """External training rows; with a held-out fold, rows that carry a fold of their own leave with it."""
     spec=json.loads(rows_file.read_bytes())
     if spec.get('schema')!=EXTERNAL_SCHEMA: raise ValueError('unexpected external rows schema')
-    chosen=[dict(r, path=data/r['file']) for r in spec['rows'] if r['role']=='train']
+    chosen=[dict(r, path=data/r['file']) for r in spec['rows'] if r['role']=='train' and (fold is None or r.get('fold')!=fold)]
     if not chosen: raise ValueError('no external training rows')
     for row in chosen:
         if sha256_file(row['path'])!=row['sha256']: raise ValueError(f"external image changed: {row['file']}")
@@ -364,22 +378,24 @@ def main():
     parser.add_argument('--yolo-from',type=Path,help='reuse this detector checkpoint and fit only the rechecker')
     parser.add_argument('--recipe',choices=('r1','r2','r3'),default='r1',help='r1: first-round training; r2 and r3: see the module docstring')
     parser.add_argument('--mine-from',type=Path,help='weights folder of the previous heads trained on the same rows (recipes r2 and r3, siglip and vitl)')
+    parser.add_argument('--heads-only',action='store_true',help='vitl: fit the large and global heads only (vitl_large_global.pt)')
     args=parser.parse_args(); data=args.dataset.resolve()
     if (args.select=='fold')!=(args.sites is not None and args.fold is not None): parser.error('--sites and --fold go together with --select fold')
     if (args.extra_rows is None)!=(args.extra_data is None): parser.error('--extra-rows and --extra-data go together')
     if args.recipe!='r1' and (args.yolo_from is None if args.branch=='detector' else args.mine_from is None):
         parser.error(f'recipe {args.recipe} needs --yolo-from for the detector branch and --mine-from for the heads')
+    if args.heads_only and args.branch!='vitl': parser.error('--heads-only belongs to the vitl branch')
     code,weights,config=resolve_layout(args.package,args.code,args.weights,args.config)
     add_source_paths(code)
     from predictor import configure
     device=configure();random.seed(SEED);np.random.seed(SEED);torch.manual_seed(SEED)
     rows=official_rows(data,args.select,args.sites,args.fold)
-    extra=external_rows(args.extra_rows,args.extra_data.resolve()) if args.extra_rows else []
+    extra=external_rows(args.extra_rows,args.extra_data.resolve(),args.fold) if args.extra_rows else []
     if args.branch=='detector':
         if args.yolo_from is None and args.run is None: parser.error('detector training requires --run in a new workspace')
         fit_detector(weights,data,rows,extra,device,args.init_yolo,args.run,args.yolo_from,args.recipe)
     elif args.branch=='siglip': fit_siglip(weights,config,[*rows,*extra],device,args.recipe,args.mine_from)
-    else: fit_vitl(weights,[*rows,*extra],device,args.recipe,args.mine_from)
+    else: fit_vitl(weights,[*rows,*extra],device,args.recipe,args.mine_from,args.heads_only)
     print(f'{args.branch}: fitted on {len(rows)} official and {len(extra)} external training images',flush=True)
 
 

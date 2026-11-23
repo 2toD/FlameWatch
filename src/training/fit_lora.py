@@ -6,7 +6,12 @@ random tiles of each no-fire image, redrawn every epoch. Tiles are a training vi
 four corner windows. Loss as in finals_fit.py recipe r3: softplus on flame patches, 0.5 mean + 0.5 top-8 on
 background patches, 30% greyscale copies of colour images. The learning rate follows a cosine decay.
 
-The submitted weights: --select all --epochs 4 --tiles 4, heads from the previous submission's vitl_heads.pt.
+External no-fire rows (--extra-rows, e.g. the preliminary test rows of finals_testset_rows.py; with --select fold the
+rows of the held-out fold stay out) add their corner windows as background views. Before training, the starting model
+(LoRA off, lora head = large head) scores every such window by its highest patch logit; the --extra-hard highest windows
+are views in every epoch, and --extra-random of the others are drawn anew each epoch.
+
+The round-5 weights (T4): --select all --epochs 4 --tiles 4, heads from the previous submission's vitl_heads.pt.
 """
 import argparse
 import json
@@ -43,11 +48,17 @@ def main():
     p.add_argument('--fold', type=int)
     p.add_argument('--epochs', type=int, default=4)
     p.add_argument('--tiles', type=int, default=4, help='random background tiles per no-fire image per epoch; 0 disables tiles')
+    p.add_argument('--extra-rows', type=Path, help='external no-fire rows (finals_external_rows.py format)')
+    p.add_argument('--extra-data', type=Path, help='folder that holds the external images')
+    p.add_argument('--extra-hard', type=int, default=1000, help='external windows the starting model scores highest, every epoch')
+    p.add_argument('--extra-random', type=int, default=1000, help='other external windows drawn anew every epoch')
     p.add_argument('--lr', type=float, default=0.0002)
     p.add_argument('--head-lr', type=float, default=0.0005)
     p.add_argument('--seed', type=int, default=ff.SEED)
     p.add_argument('--code', type=Path, help='inference code folder; default src/inference')
     a = p.parse_args()
+    if (a.extra_rows is None) != (a.extra_data is None):
+        p.error('--extra-rows and --extra-data go together')
     out = a.weights / 'vitl_heads.pt'
     if out.exists():
         raise FileExistsError(out)
@@ -61,6 +72,10 @@ def main():
     torch.manual_seed(a.seed)
     rng = np.random.default_rng(a.seed)
     rows = ff.official_rows(a.dataset.resolve(), a.select, a.sites, a.fold)
+    extra = (ff.external_rows(a.extra_rows, a.extra_data.resolve(), a.fold if a.select == 'fold' else None)
+             if a.extra_rows else [])
+    if any(r['label'] or r['boxes'] for r in extra):
+        raise ValueError('external LoRA rows must be no-fire images without boxes')
     branch = ViTLBranch(a.weights, device, fitted=False)
     kept = {k: v for k, v in torch.load(a.heads_from, map_location='cpu', weights_only=True)['heads'].items()
             if k.split('.')[0] in ('large', 'global')}
@@ -82,9 +97,29 @@ def main():
             else:
                 background.append((i, ts))
 
+    hard, rest = [], []  # (score, row index, window) of external windows
+    if extra:
+        start, scored = len(rows), []
+        rows = rows + extra
+        with torch.no_grad():
+            for i in range(start, len(rows)):
+                image = decode(rows[i]['path'])  # the displayed image: external rows may carry EXIF rotation
+                ws = windows(*image.size)
+                raw, rope = branch.prefix(torch.stack([pixels(image.crop(w), (SIZE, SIZE)) for w in ws]).to(device))
+                top = head(branch.finish(raw, rope, True)).amax(dim=1).tolist()
+                scored += [(float(s), i, w) for s, w in zip(top, ws, strict=True)]
+        scored.sort(key=lambda t: -t[0])
+        hard, rest = scored[:a.extra_hard], scored[a.extra_hard:]
+        print(json.dumps({'extra_rows': len(extra), 'extra_windows': len(scored), 'hard': len(hard),
+                          'hard_min_logit': hard[-1][0] if hard else None, 'median_logit': scored[len(scored) // 2][0]}), flush=True)
+
     def epoch_views():
-        return fixed + [(i, ts[int(j)]) for i, ts in background
-                        for j in rng.choice(len(ts), min(a.tiles, len(ts)), replace=False)]
+        views = fixed + [(i, ts[int(j)]) for i, ts in background
+                         for j in rng.choice(len(ts), min(a.tiles, len(ts)), replace=False)]
+        views += [(i, w) for _, i, w in hard]
+        if rest:
+            views += [rest[int(j)][1:] for j in rng.choice(len(rest), min(a.extra_random, len(rest)), replace=False)]
+        return views
 
     opt = torch.optim.AdamW([{'params': branch.adapters.parameters(), 'lr': a.lr},
                              {'params': head.parameters(), 'lr': a.head_lr}], weight_decay=0.01)
@@ -122,7 +157,7 @@ def main():
             losses.append(loss.item())
         print(json.dumps({'epoch': epoch + 1, 'views': len(views), 'loss': float(np.mean(losses))}), flush=True)
     ff.atomic_torch(out, {'heads': branch.heads.cpu().state_dict(), 'adapters': branch.adapters.cpu().state_dict()})
-    print(json.dumps({'rows': len(rows), 'out': str(out)}), flush=True)
+    print(json.dumps({'rows': len(rows) - len(extra), 'extra_rows': len(extra), 'out': str(out)}), flush=True)
 
 
 if __name__ == '__main__':

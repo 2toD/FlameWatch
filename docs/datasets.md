@@ -29,6 +29,14 @@ dist/selftest/                    # 200 张自测图 + image_manifest.sha256 + r
 `rows.json` 与 `yolo26m.pt` 的哈希被训练脚本硬编码校验，不能替换、也不能重建：
 `rows.json` 是「哪些图属于哪一折、哪 141 张用于定阈值、哪 79 张只在冻结后打开一次」的唯一权威记录。
 
+## 初赛测试集（第六轮起）
+
+组委会公布了初赛测试集 5,313 张图的整图标签（719 张有火、4,594 张无火，没有框），并允许用于训练。
+第六轮的位置不在 `data/` 下：图片和标签在 `/root/autodl-tmp/flamewatch-testA/{images,labels.json}`，
+`finals_testset_rows.py` 写出的行清单在 `/root/autodl-tmp/flamewatch-r6/testset_rows.json`
+（sha256 `6e86dd1a173604abb85a3df7a138abcf91140a8cb04e0d254bde81ac67852f79`）。清单里无火图是 `role=train`
+（无框、不加灰度副本），有火图是 `role=exam`（只在留出折上打分，不参与任何拟合），每张图带 `fold` 字段。
+
 ## 从旧训练实例恢复（AutoDL 上的历史目录）
 
 ```bash
@@ -67,16 +75,18 @@ cp -al $A/flamewatch-finals-r1/run/official200-replay-v1/package/04-自测数据
 
 ## 当前版的权重身份
 
-当前版只替换 `vitl_heads.pt`（用 `fit_lora.py` 重训 LoRA 尾部及其头，large/global 头不变）和 `config/fusion.json`，
-其余 6 个张量与上表相同。上表的文件备份在训练目录 `runs/lora-tiles/backup-prev/`（不进 Git）。
+当前版（第六轮 N6）替换 3 个后训练张量和 `config/fusion.json`；`fire_yolo.pt` 与 3 个公开骨干同上表。
 
 | 文件 | sha256 |
 | --- | --- |
-| `vitl_heads.pt` | `2a6cc0200d9a7f5384cb7a768cc73e6f40d3192ede4e5ad885c3800d635449b5` |
-| `config/fusion.json` | `540410243372d7e4d4734bb0a50821325df46cbcdfc63ae80131d9404de4e796` |
+| `vitl_heads.pt` | `aee09b8188e5590b0b512c74662ed2381229b4afe3106b37f27fc382914ad8f8` |
+| `siglip_heads.pt` | `006c809ea2514f06599731bcc2ff6d5360d6199fff93971d2633cd732035ab7a` |
+| `rechecker.pt` | `7ef3a08181109c393e436babadf9dfeada6377e2d3eb319be7dba9181337b9d8` |
+| `config/fusion.json` | `1b8915e5242856ec386c6ab6b41bc317ced502190bddd835449fafafe330f57d` |
 
-恢复：`runs/lora-tiles/final/weights/vitl_heads.pt` → `dist/weights/vitl_heads.pt`，再运行
-`finalize_weights.py --to dist/weights --force` 重写 `MANIFEST.json`。
+恢复：把 `/root/autodl-tmp/flamewatch-r6/package/02-权重/` 里的这 3 个张量复制到 `dist/weights/`，再运行
+`finalize_weights.py --to dist/weights --force` 重写 `MANIFEST.json`。第五轮 T4 的 `vitl_heads.pt`（`2a6cc020…`）在
+`runs/lora-tiles/final/weights/`，它的 `config/fusion.json`（`54041024…`）在 Git 历史里。
 
 ## 不进 Git 的原因
 

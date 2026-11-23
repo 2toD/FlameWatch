@@ -1,7 +1,7 @@
 # 训练与校准（永不进入提交包）
 
-这七个脚本来自主仓库 `tools/finals_*.py`，只改了路径参数，训练逻辑一行未动。
-它们 **import** `src/inference`（不是复制副本），所以训练用的推理代码与被提交的
+`finals_*.py` 来自主仓库 `tools/finals_*.py`，只改了路径参数；第五、六轮另加了单分支重训和初赛测试集的脚本与选项
+（见下文），原有选项的训练逻辑不变。脚本都 **import** `src/inference`（不是复制副本），所以训练用的推理代码与被提交的
 永远是同一份。
 
 ## 需要的输入（全部在仓库内的忽略目录里，不进 Git）
@@ -53,7 +53,7 @@ uv run python src/training/finalize_weights.py --from "$RUN/weights" --to dist/w
 `finals_crossfit.py` 三个子命令：`score`（给某一折打分）、`fuse`（选方案并写 fusion.json）、
 `evaluate`（把冻结的融合用到考卷分数上）。`score` 需要 `--weights`；不再需要 `--package`。
 
-## 单分支重训（当前版的 LoRA）
+## 单分支重训（第五轮的 LoRA）
 
 不重跑整套 `finals_fit.py`，只重训一个分支，再用它的外折分数替换已有外折表里的对应列。
 
@@ -78,7 +78,46 @@ uv run python src/training/fit_lora.py --dataset data/dataset --weights "$RUN/we
     --heads-from dist/weights/vitl_heads.pt
 ```
 
-当前版：准确率 96.09%、F1 0.9749；上一版 95.27%、0.9693（同一套 5 折的嵌套估计）。
+第五轮版本（T4）：准确率 96.09%、F1 0.9749；第三轮 95.27%、0.9693（同一套 5 折的嵌套估计）。
+
+## 加入初赛测试集无火图（第六轮，当前版）
+
+组委会公布了初赛测试集 5,313 张图的整图标签并允许用于训练。第六轮只用其中 4,594 张无火图训练；719 张有火图没有框，
+不进任何拟合，只在留出折上打分。采用规则在训练前写定（实例上的 `/root/autodl-tmp/flamewatch-r6/RULE.md`）。
+
+| 脚本 | 作用 |
+| --- | --- |
+| `finals_testset_rows.py` | 把测试图写成外部行：无火图 `role=train`（无框、不加灰度副本），有火图 `role=exam`；按官方的画面相似度分组，与官方图相似度达到 0.5 的测试图跟随该官方图的折，其余按相似度 0.4 分组后分到 5 折 |
+| `finals_fit.py vitl --heads-only` | 只训 large/global 头，写 `vitl_large_global.pt` |
+| `fit_lora.py --extra-rows` | LoRA 每轮另加外部无火窗口：起始模型得分最高的 `--extra-hard` 个窗口每轮都用，另随机抽 `--extra-random` 个 |
+| `score_fold.py --extra-rows` | 留出折上同时给该折的外部行打分（键为 `testA:images/…`） |
+| `merge_vitl_heads.py` | 合并 `--heads-only` 的 large/global 头与 `fit_lora.py` 的 LoRA 尾部及头 |
+| `fuse_external.py` | `compare`：在官方行和测试无火行上拟合融合与阈值的嵌套估计，报告官方图与 5,313 张测试图，并与冻结方案（逐图 CSV）做按测试画面组的配对重抽样；`freeze`：写 `fusion.json` |
+
+外部行带 `fold` 字段时，`finals_fit.py` 和 `fit_lora.py` 在 `--select fold --fold K` 下去掉第 K 折的外部行。每折 K（`all` 为全量）：
+
+```bash
+EXTRA="--extra-rows $ROWS --extra-data $TESTA"; SEL="--select fold --sites data/dataset/sites.json --fold $K"
+python src/training/finals_fit.py vitl --dataset data/dataset --weights $F/heads $SEL --recipe r3 --mine-from $PREV $EXTRA --heads-only
+python src/training/fit_lora.py --dataset data/dataset --weights $F/lora $SEL --heads-from $PREV/vitl_heads.pt --epochs 4 --tiles 4 $EXTRA
+python src/training/finals_fit.py siglip --dataset data/dataset --weights $F/siglip $SEL --recipe r3 --mine-from $PREV $EXTRA
+python src/training/finals_fit.py detector --dataset data/dataset --weights $F/det $SEL --recipe r3 --yolo-from $PREV/fire_yolo.pt $EXTRA
+python src/training/merge_vitl_heads.py --heads $F/heads/vitl_large_global.pt --lora $F/lora/vitl_heads.pt --out $F/weights/vitl_heads.pt
+python src/training/score_fold.py --dataset data/dataset --sites data/dataset/sites.json --weights $F/weights --fold $K \
+    --branches vitl,siglip,detector $EXTRA --out oof/N6/oof-$K.json
+# 五折都打完分后
+python src/training/fuse_external.py compare --dataset data/dataset --sites data/dataset/sites.json --rows $ROWS --oof oof/N6 \
+    --baselines per_image.csv --baseline T4 --baseline-official-recall 0.9652777777777778 --report compare.json --rows-out nested_rows.csv
+python src/training/fuse_external.py freeze --dataset data/dataset --sites data/dataset/sites.json --rows $ROWS --oof oof/N6 \
+    --rule youden --fusion fusion.json --receipt freeze.json
+```
+
+`$PREV` 是同一批官方图上的上一版权重（第 K 折用第二轮的第 K 折，全量用第五轮的交付权重）；`$F/weights` 里另需链接公开骨干、
+`siglip_heads.pt`、`fire_yolo.pt` 和 `rechecker.pt`。RTX PRO 6000 上 24 个训练任务并行共 152.6 分钟，五折打分 18.6 分钟。
+
+结果（嵌套估计）：初赛测试集 F1 0.8119（第五轮 0.7034），召回率 72.3%，误报率 0.91%；按测试画面组重抽样，
+F1 差的 95% 区间为 +0.034 至 +0.214。官方图召回率 97.9%，误报率从 5.5% 升到 25.9%：融合和阈值主要由测试无火图决定，
+官方无火图的误报多来自测试集没有的 20250526_firesmoke 和 raw_fire_relabel_dp 两类。
 
 ## 自测（必须在冻结之后）
 
