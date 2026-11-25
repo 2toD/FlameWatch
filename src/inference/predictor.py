@@ -12,7 +12,7 @@ PROJECT_ROOT = WRAPPER.parent  # repository root, or the finals package root
 # Inference lives in src/inference or in 01-代码/inference; the vendored backbones
 # sit next to whichever one is running, so one expression covers both layouts.
 VENDOR = WRAPPER / 'vendor'
-FEATURES = ('c1920', 'global1920', 'zoom', 'lora', 'siglip_crop', 'siglip_whole', 'detector')
+FEATURES = ('c1920', 'global1920', 'zoom', 'lora', 'lora_tile', 'lora_tile6x4', 'siglip_crop', 'siglip_whole', 'detector')
 
 
 def default_paths():

@@ -1,4 +1,4 @@
-"""Frozen DINOv3 features at long side 1920, four corner windows, and a separately supervised rank-8 tail."""
+"""Frozen DINOv3 features at long side 1920, four corner windows, fine tiles, and a separately supervised rank-8 tail."""
 
 import copy
 from pathlib import Path
@@ -8,10 +8,12 @@ import torch
 from PIL import Image
 from torch import nn
 
-from image_views import windows
+from image_views import tiles, windows
 from siglip_branch import PatchHead
 
 SIZE = 448
+TILE_GRIDS = ((4, 3), (6, 4))  # fine-tile grids scored by the adapted tail, in signal order
+TILE_BATCH = 12  # crops per forward pass, bounds the memory of the 24-tile grid
 
 
 def pixels(image, size):
@@ -94,11 +96,20 @@ class ViTLBranch:
 
     @torch.inference_mode()
     def scores(self, image):
-        """c1920 and global1920 from the whole image at long side 1920, then zoom and lora from the corner windows."""
+        """c1920 and global1920 from the whole image at long side 1920, zoom and lora from the corner windows, then
+        lora_tile and lora_tile6x4: the adapted tail's best patch over the 4x3 and the 6x4 fine tiles."""
         patches, whole, _ = self.full(image, 1920)
         values = [self.heads['large'](patches).amax(), self.heads['global'](whole)]
         crops = torch.stack([pixels(image.crop(box), (SIZE, SIZE)) for box in windows(*image.size)]).to(self.device)
         x, rope = self.prefix(crops)
         for adapted, key in [(False, 'large'), (True, 'lora')]:
             values.append(self.heads[key](self.finish(x, rope, adapted)).amax())
+        for cols, rows in TILE_GRIDS:
+            boxes = tiles(*image.size, cols, rows)
+            best = []
+            for i in range(0, len(boxes), TILE_BATCH):
+                crops = torch.stack([pixels(image.crop(b), (SIZE, SIZE)) for b in boxes[i:i + TILE_BATCH]]).to(self.device)
+                x, rope = self.prefix(crops)
+                best.append(self.heads['lora'](self.finish(x, rope, True)).amax())
+            values.append(torch.stack(best).amax())
         return tuple(torch.stack(values).tolist())

@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import finals_crossfit as cf  # noqa: E402
 
-FEATURES = ['c1920', 'global1920', 'zoom', 'lora', 'siglip_crop', 'siglip_whole', 'detector']
+FEATURES = ['c1920', 'global1920', 'zoom', 'lora', 'lora_tile', 'lora_tile6x4', 'siglip_crop', 'siglip_whole', 'detector']
 F1_MARGIN = 0.02
 RECALL_TOLERANCE = 0.02
 DRAWS, SEED = 2000, 20261123

@@ -2,14 +2,16 @@
 
 Every corner window that holds a labelled flame (all four on a no-fire image) is a training view each epoch. With
 --tiles N the image is also cut into a 4x3 grid of overlapping fine tiles: every tile with a flame is used, plus N
-random tiles of each no-fire image, redrawn every epoch. Tiles are a training view only; inference still scores the
-four corner windows. Loss as in finals_fit.py recipe r3: softplus on flame patches, 0.5 mean + 0.5 top-8 on
+random tiles of each no-fire image, redrawn every epoch. Inference scores the corner windows and the 4x3 and 6x4
+fine tiles (vitl_branch.TILE_GRIDS). Loss as in finals_fit.py recipe r3: softplus on flame patches, 0.5 mean + 0.5 top-8 on
 background patches, 30% greyscale copies of colour images. The learning rate follows a cosine decay.
 
 External no-fire rows (--extra-rows, e.g. the preliminary test rows of finals_testset_rows.py; with --select fold the
 rows of the held-out fold stay out) add their corner windows as background views. Before training, the starting model
 (LoRA off, lora head = large head) scores every such window by its highest patch logit; the --extra-hard highest windows
-are views in every epoch, and --extra-random of the others are drawn anew each epoch.
+are views in every epoch, and --extra-random of the others are drawn anew each epoch. With --extra-tiles the 4x3 fine
+tiles of the external images join the corner windows as candidates, since inference also scores the fine tiles.
+--tile-grids picks the fine-tile grids (image_views.tiles) for both the official and the external views.
 
 The round-5 weights (T4): --select all --epochs 4 --tiles 4, heads from the previous submission's vitl_heads.pt.
 """
@@ -29,15 +31,6 @@ import finals_fit as ff  # noqa: E402
 from _paths import add_source_paths, resolve_layout  # noqa: E402
 
 
-def tiles(width, height):
-    """4x3 overlapping tiles on a landscape image, 3x4 on a portrait one, each 1.2/n of a side."""
-    cols, rows = (4, 3) if width >= height else (3, 4)
-    w, h = max(1, (6 * width) // (5 * cols)), max(1, (6 * height) // (5 * rows))
-    xs = [round(i * (width - w) / (cols - 1)) for i in range(cols)]
-    ys = [round(j * (height - h) / (rows - 1)) for j in range(rows)]
-    return [(x, y, x + w, y + h) for y in ys for x in xs]
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', type=Path, required=True)
@@ -52,6 +45,8 @@ def main():
     p.add_argument('--extra-data', type=Path, help='folder that holds the external images')
     p.add_argument('--extra-hard', type=int, default=1000, help='external windows the starting model scores highest, every epoch')
     p.add_argument('--extra-random', type=int, default=1000, help='other external windows drawn anew every epoch')
+    p.add_argument('--extra-tiles', action='store_true', help='external fine tiles are candidates too')
+    p.add_argument('--tile-grids', default='4x3', help='comma list of COLSxROWS fine-tile grids, e.g. 4x3,6x4')
     p.add_argument('--lr', type=float, default=0.0002)
     p.add_argument('--head-lr', type=float, default=0.0005)
     p.add_argument('--seed', type=int, default=ff.SEED)
@@ -65,8 +60,14 @@ def main():
     code, _, _ = resolve_layout(None, a.code, None, None)
     add_source_paths(code)
     from image_views import decode, windows
+    from image_views import tiles as grid
     from predictor import configure
     from vitl_branch import SIZE, ViTLBranch, pixels
+
+    grids = [tuple(map(int, g.split('x'))) for g in a.tile_grids.split(',')]
+
+    def tiles(width, height):
+        return [t for cols, rows in grids for t in grid(width, height, cols, rows)]
 
     device = configure()
     torch.manual_seed(a.seed)
@@ -104,7 +105,7 @@ def main():
         with torch.no_grad():
             for i in range(start, len(rows)):
                 image = decode(rows[i]['path'])  # the displayed image: external rows may carry EXIF rotation
-                ws = windows(*image.size)
+                ws = windows(*image.size) + (tiles(*image.size) if a.extra_tiles else [])
                 raw, rope = branch.prefix(torch.stack([pixels(image.crop(w), (SIZE, SIZE)) for w in ws]).to(device))
                 top = head(branch.finish(raw, rope, True)).amax(dim=1).tolist()
                 scored += [(float(s), i, w) for s, w in zip(top, ws, strict=True)]

@@ -75,17 +75,19 @@ cp -al $A/flamewatch-finals-r1/run/official200-replay-v1/package/04-自测数据
 
 ## 当前版的权重身份
 
-当前版（第六轮 N6）替换 3 个后训练张量和 `config/fusion.json`；`fire_yolo.pt` 与 3 个公开骨干同上表。
+当前版（第九轮 N9）在 N6 上只换 `vitl_heads.pt`（LoRA 尾部及其头重训，large/global 头同 N6）和 9 个分数的
+`config/fusion.json`；`siglip_heads.pt`、`rechecker.pt` 同 N6，`fire_yolo.pt` 与 3 个公开骨干同上表。
 
 | 文件 | sha256 |
 | --- | --- |
-| `vitl_heads.pt` | `aee09b8188e5590b0b512c74662ed2381229b4afe3106b37f27fc382914ad8f8` |
+| `vitl_heads.pt` | `cece065c37b5d88f9d870ad7c16416165dcf012d8262862ee81f616ba482592d` |
 | `siglip_heads.pt` | `006c809ea2514f06599731bcc2ff6d5360d6199fff93971d2633cd732035ab7a` |
 | `rechecker.pt` | `7ef3a08181109c393e436babadf9dfeada6377e2d3eb319be7dba9181337b9d8` |
-| `config/fusion.json` | `1b8915e5242856ec386c6ab6b41bc317ced502190bddd835449fafafe330f57d` |
+| `config/fusion.json` | `11b0fc9a75bb625505ab0f6d90f76fd93d12793720136379f34bcacf861bf27d` |
 
-恢复：把 `/root/autodl-tmp/flamewatch-r6/package/02-权重/` 里的这 3 个张量复制到 `dist/weights/`，再运行
-`finalize_weights.py --to dist/weights --force` 重写 `MANIFEST.json`。第五轮 T4 的 `vitl_heads.pt`（`2a6cc020…`）在
+恢复：把 `/root/autodl-tmp/flamewatch-r7/final/R9/weights/` 里的这 3 个张量复制到 `dist/weights/`，再运行
+`finalize_weights.py --to dist/weights --force` 重写 `MANIFEST.json`。N6 的 `vitl_heads.pt`（`aee09b81…`）与 7 个分数的
+`config/fusion.json`（`1b8915e5…`）在 `/root/autodl-tmp/flamewatch-r6/package/02-权重/` 和 Git 历史里，需配合当时 7 个分数的推理代码使用。第五轮 T4 的 `vitl_heads.pt`（`2a6cc020…`）在
 `runs/lora-tiles/final/weights/`，它的 `config/fusion.json`（`54041024…`）在 Git 历史里。
 
 ## 不进 Git 的原因

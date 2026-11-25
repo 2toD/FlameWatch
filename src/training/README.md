@@ -80,7 +80,7 @@ uv run python src/training/fit_lora.py --dataset data/dataset --weights "$RUN/we
 
 第五轮版本（T4）：准确率 96.09%、F1 0.9749；第三轮 95.27%、0.9693（同一套 5 折的嵌套估计）。
 
-## 加入初赛测试集无火图（第六轮，当前版）
+## 加入初赛测试集无火图（第六轮）
 
 组委会公布了初赛测试集 5,313 张图的整图标签并允许用于训练。第六轮只用其中 4,594 张无火图训练；719 张有火图没有框，
 不进任何拟合，只在留出折上打分。采用规则在训练前写定（实例上的 `/root/autodl-tmp/flamewatch-r6/RULE.md`）。
@@ -118,6 +118,32 @@ python src/training/fuse_external.py freeze --dataset data/dataset --sites data/
 结果（嵌套估计）：初赛测试集 F1 0.8119（第五轮 0.7034），召回率 72.3%，误报率 0.91%；按测试画面组重抽样，
 F1 差的 95% 区间为 +0.034 至 +0.214。官方图召回率 97.9%，误报率从 5.5% 升到 25.9%：融合和阈值主要由测试无火图决定，
 官方无火图的误报多来自测试集没有的 20250526_firesmoke 和 raw_fire_relabel_dp 两类。
+
+## 细分小块分数与小块难负例（第七至十轮，当前版 N9）
+
+推理在 ViT-L 分支上另算两个分数：整图切成 4×3 和 6×4 两组相互重叠的细分小块（`image_views.tiles`），经加了 LoRA 的后 8 层，
+每组取最高分（`lora_tile`、`lora_tile6x4`），融合共 9 个分数。N9 只在 N6 上重训 LoRA：外部无火图的候选除角窗外加入 4×3 小块。
+
+```bash
+python src/training/fit_lora.py --dataset data/dataset --weights $F/lora $SEL --heads-from $PREV/vitl_heads.pt --epochs 4 --tiles 4 \
+    $EXTRA --extra-tiles --extra-hard 2000 --extra-random 1000
+python src/training/merge_vitl_heads.py --heads <N6 该折的 heads/vitl_large_global.pt> --lora $F/lora/vitl_heads.pt --out $F/weights/vitl_heads.pt
+python src/training/score_fold.py ... --branches vitl $EXTRA --out oof/L9/oof-$K.json   # vitl 现给 6 个分数
+# 与 N6 的 siglip/detector 外折分数合并成 9 个分数的外折表后，同上用 fuse_external.py compare / freeze
+```
+
+`$F/weights` 里除新 `vitl_heads.pt` 外都链接 N6 同折的文件。嵌套估计（官方图与测试无火图拟合，测试有火图只打分）：
+
+| 方案 | 测试集 F1 | 测试召回 | 测试误报 | 官方召回 | 官方误报 |
+| --- | --- | --- | --- | --- | --- |
+| N6 | 0.8119 | 72.3% | 42 | 97.9% | 61 |
+| N6 + 4×3 小块分数 | 0.8346 | 75.1% | 35 | 98.8% | 58 |
+| N6 + 两组小块分数 | 0.8395 | 74.6% | 22 | 98.7% | 34 |
+| **N9**：LoRA 用 4×3 小块难负例重训 + 两组小块分数 | **0.8607** | 77.3% | 17 | 99.5% | 54 |
+| 难负例 3,000/1,500、训练另加 6×4 小块（`--tile-grids 4x3,6x4`） | 0.8339 | 72.6% | 11 | 98.7% | 45 |
+
+N9 对 N6 的 F1 差按测试画面组重抽样，2.5% 分位为 +0.023，满足第六轮写定的采用规则。单图推理约 0.8 秒（N6 约 0.4 秒），
+PyTorch 显存峰值不变。`fuse_external.py` 的 `FEATURES` 已是 9 个分数，旧的 7 分数外折表需配合 Git 历史里的版本。
 
 ## 自测（必须在冻结之后）
 

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import finals_crossfit as cf  # noqa: E402
 from _paths import add_source_paths, resolve_layout  # noqa: E402
 
-SIGNALS = {'vitl': ['c1920', 'global1920', 'zoom', 'lora'], 'siglip': ['siglip_crop', 'siglip_whole'], 'detector': ['detector']}
+SIGNALS = {'vitl': ['c1920', 'global1920', 'zoom', 'lora', 'lora_tile', 'lora_tile6x4'], 'siglip': ['siglip_crop', 'siglip_whole'], 'detector': ['detector']}
 
 
 def main():

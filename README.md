@@ -1,11 +1,11 @@
 # Flamewatch
 
-监控场景火情识别（算法 1）。当前模型 N6 对每张图独立推理，融合 DINOv3、SigLIP 和经 DINOv2 复核的 YOLO26m 检测结果。
+监控场景火情识别（算法 1）。当前模型 N9 对每张图独立推理，融合 DINOv3（含细分小块）、SigLIP 和经 DINOv2 复核的 YOLO26m 检测结果。
 
 ## 运行推理
 
 使用 Linux x86_64、Python 3.12 和 [uv](https://docs.astral.sh/uv/)。NVIDIA 显卡需原生支持 BF16，驱动需支持 CUDA 12.8。
-Git 不含模型权重。按[权重清单](docs/datasets.md)将 N6 权重和 `MANIFEST.json` 放入 `dist/weights/`，与仓库中的 `config/` 配套使用。
+Git 不含模型权重。按[权重清单](docs/datasets.md)将 N9 权重和 `MANIFEST.json` 放入 `dist/weights/`，与仓库中的 `config/` 配套使用。
 
 在仓库根目录运行：
 
@@ -33,5 +33,6 @@ uv run --with pypdf==6.1.1 python src/scripts/dev/package_submission.py \
 - 11/20（第 2 至 4 轮）：R2n 加入难负例，R3p 将推理精简到 7 个信号。第 4 轮加入外部图后官方误报增多，沿用 R3p。
 - 11/22（第 5 轮）：T4 用细分图块重训 LoRA。
 - 11/23（第 6 轮）：N6 加入初赛 testA 的 4,594 张无火图，重训分类头、LoRA 和复核器。
+- 11/24–25（第 7 至 10 轮）：推理加入 4×3 和 6×4 细分小块分数；N9 用 testA 无火图的细分小块作难负例重训 LoRA，testA 嵌套 F1 从 0.8119 升到 0.8607。
 
 训练和校准见[训练说明](src/training/README.md)；第三方代码来源与许可见 [docs/vendor.md](docs/vendor.md)。

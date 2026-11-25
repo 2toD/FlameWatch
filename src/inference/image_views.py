@@ -13,6 +13,18 @@ def windows(width, height):
             for x in dict.fromkeys((0, width - w))]
 
 
+def tiles(width, height, cols=4, rows=3):
+    """Overlapping fine tiles: cols x rows on a landscape image (rows x cols on a portrait one), each 1.2/n of a side."""
+    if width < 1 or height < 1:
+        raise ValueError("image has no pixels")
+    if width < height:
+        cols, rows = rows, cols
+    w, h = max(1, (6 * width) // (5 * cols)), max(1, (6 * height) // (5 * rows))
+    xs = [round(i * (width - w) / (cols - 1)) for i in range(cols)]
+    ys = [round(j * (height - h) / (rows - 1)) for j in range(rows)]
+    return [(x, y, x + w, y + h) for y in ys for x in xs]
+
+
 def decode(path: Path):
     with Image.open(path) as image:
         expected = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}[path.suffix.lower()]
