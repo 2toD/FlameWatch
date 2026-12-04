@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f4f2ed">
+  <title>FlameWatch · 火情复核</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3' y='3' width='10' height='10' fill='%23c93a1c'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="masthead">
+  <a class="wordmark" href="/"><span class="mark" aria-hidden="true"></span>FlameWatch</a>
+  <span class="masthead-sub">监控画面火情复核</span>
+  <div class="masthead-end">
+    <span id="status-pill" class="status status-wait">连接中</span>
+    <a class="masthead-link" href="/api/docs" target="_blank" rel="noopener">API 文档</a>
+  </div>
+</header>
+
+<main class="desk">
+  <aside class="rail" aria-label="图片与记录">
+    <div class="rail-actions">
+      <button id="pick-file" class="button button-ink" type="button">选择图片</button>
+      <button id="open-examples" class="button" type="button">示例库</button>
+    </div>
+    <p class="rail-note">也可以把图片拖进窗口，或直接粘贴。</p>
+    <section class="rail-history" aria-labelledby="history-title">
+      <div class="head">
+        <h2 id="history-title">本次记录</h2>
+        <button id="clear-history" class="text-button" type="button">清空</button>
+      </div>
+      <ul id="history" class="history"><li class="history-empty">还没有分析记录</li></ul>
+    </section>
+  </aside>
+
+  <section class="sheet" aria-label="分析">
+    <div id="analysis-status" class="sr-only" role="status" aria-atomic="true"></div>
+
+    <div id="empty-state" class="intro">
+      <label id="dropzone" class="well dropzone" tabindex="0">
+        <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" hidden>
+        <span class="drop-frame" aria-hidden="true"></span>
+        <span class="drop-title">拖入一张监控画面</span>
+        <span class="drop-sub">点击选择文件，也可以直接粘贴 · JPG、PNG、WEBP、BMP</span>
+      </label>
+
+      <ol class="method">
+        <li>
+          <span class="method-no">01</span>
+          <h3>候选框</h3>
+          <p>YOLO 找出可能的火焰，DINOv2 逐框复核，先在原图上标出位置。</p>
+        </li>
+        <li>
+          <span class="method-no">02</span>
+          <h3>九路特征</h3>
+          <p>DINOv3 和 SigLIP 在整图、四角窗与细分块上打分，YOLO 复核结果作为第九路。</p>
+        </li>
+        <li>
+          <span class="method-no">03</span>
+          <h3>判定</h3>
+          <p>九路特征按冻结权重相加，分数不低于阈值判为有火，并给出热力图和火点。</p>
+        </li>
+      </ol>
+
+      <section id="example-strip" class="block examples-inline" aria-labelledby="examples-inline-title" hidden>
+        <div class="head">
+          <h2 id="examples-inline-title">从示例开始</h2>
+          <p>标签是冻结模型在参考 GPU 上的输出</p>
+          <button id="more-examples" class="text-button" type="button">查看全部</button>
+        </div>
+        <div id="example-strip-grid" class="contact"></div>
+      </section>
+    </div>
+
+    <div id="loading-state" class="run" hidden>
+      <div class="run-head">
+        <h1 id="loading-title" class="run-title"></h1>
+        <button id="cancel-analysis" class="text-button" type="button">取消</button>
+      </div>
+      <div class="progress" aria-hidden="true"><span></span></div>
+      <section id="preview-state" class="preview" aria-labelledby="preview-title" hidden>
+        <p class="preview-caption">
+          <span id="preview-title" class="flag flag-amber">候选预览 · 非最终判定</span>
+          <span id="preview-message"></span>
+        </p>
+        <div class="well preview-well">
+          <svg id="preview-stage" role="img" aria-label="原图及 YOLO 检测、DINOv2 复核后的候选框">
+            <image id="preview-source" preserveAspectRatio="none"></image>
+            <g id="preview-boxes"></g>
+          </svg>
+        </div>
+      </section>
+    </div>
+
+    <div id="result" hidden>
+      <section class="verdict-band" aria-label="判定">
+        <div id="verdict" class="verdict"></div>
+        <div class="verdict-side">
+          <p class="eyebrow">融合分数相对阈值</p>
+          <svg id="score-scale" class="score-scale" role="img"></svg>
+        </div>
+        <dl id="verdict-stats" class="facts"></dl>
+      </section>
+
+      <section class="viewer" aria-label="图像与热力图">
+        <div class="viewer-bar">
+          <div class="seg" id="mode-seg" role="group" aria-label="显示方式">
+            <button data-mode="overlay" class="active" type="button">叠加</button>
+            <button data-mode="compare" type="button">对比</button>
+            <button data-mode="original" type="button">原图</button>
+          </div>
+          <label class="field">图层 <select id="layer-select"></select></label>
+          <label class="field">配色
+            <select id="cmap-select"><option value="fire">火焰</option><option value="turbo">Turbo</option><option value="gray">灰度</option></select>
+          </label>
+          <span class="spacer"></span>
+          <button id="dl-png" class="text-button" type="button">导出标注图</button>
+          <button id="dl-json" class="text-button" type="button">导出 JSON</button>
+        </div>
+        <div class="viewer-bar viewer-bar-quiet">
+          <label class="check"><input type="checkbox" id="show-heat" checked>热力图</label>
+          <label class="check"><input type="checkbox" id="show-circles" checked>火点</label>
+          <label class="check"><input type="checkbox" id="show-boxes">检测框</label>
+          <span class="divider" aria-hidden="true"></span>
+          <label class="field">透明度 <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+          <label class="field">显示下限 <input id="floor" type="range" min="0" max="0.95" step="0.05" value="0.15"><output id="floor-val">0.15</output></label>
+          <label class="field">分析视角
+            <select id="views-select"><option value="none">不显示</option><option value="windows">四角窗</option><option value="tiles4x3">细分块 4×3</option><option value="tiles6x4">细分块 6×4</option></select>
+          </label>
+          <label class="field">检测阈值 <input id="det-th" type="range" min="0" max="1" step="0.05" value="0.3"><output id="det-th-val">0.30</output></label>
+        </div>
+        <div id="stage" class="well stage">
+          <div class="pane"><canvas id="canvas-a"></canvas><div class="pane-label" id="label-a"></div></div>
+          <div class="pane" id="pane-b" hidden><canvas id="canvas-b"></canvas><div class="pane-label" id="label-b"></div></div>
+          <div id="tooltip" class="tooltip" hidden></div>
+        </div>
+        <div class="legend">
+          <span id="layer-desc"></span>
+          <span class="spacer"></span>
+          <span class="legend-scale"><span class="num">0</span><canvas id="colorbar" width="200" height="8"></canvas><span class="num">1</span></span>
+          <span class="legend-key"><i class="ring ring-heat"></i>热力火点</span>
+          <span class="legend-key"><i class="ring ring-det"></i>检测火点</span>
+        </div>
+      </section>
+
+      <div class="columns">
+        <section class="block">
+          <div class="head"><h2>融合贡献</h2><p>偏置加九路贡献，越过阈值线即判为有火</p></div>
+          <svg id="waterfall" class="chart"></svg>
+        </section>
+        <section class="block">
+          <div class="head"><h2>分层热力图</h2><p>点击切换主图图层</p></div>
+          <div id="layer-thumbs" class="layer-thumbs"></div>
+        </section>
+      </div>
+
+      <section class="block">
+        <div class="head"><h2>火点与检测</h2><p id="spots-sub"></p></div>
+        <div id="spots" class="spots"></div>
+      </section>
+
+      <div class="columns">
+        <section class="block">
+          <div class="head"><h2>九路特征</h2><p>原始值、权重及对融合分数的贡献</p></div>
+          <table id="feature-table" class="features"></table>
+        </section>
+        <section class="block">
+          <div class="head"><h2>多视角评分</h2><p>每个视角内最高 patch 的火焰概率</p></div>
+          <div id="views-panel" class="views-panel"></div>
+        </section>
+      </div>
+
+      <section class="block">
+        <div class="head"><h2>耗时</h2><p id="timing-sub"></p></div>
+        <div id="timing" class="timing"></div>
+        <ul id="timing-legend" class="timing-legend"></ul>
+      </section>
+    </div>
+  </section>
+</main>
+
+<div id="examples-modal" class="modal" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="examples-title">
+    <div class="modal-head">
+      <h2 id="examples-title">示例库</h2>
+      <div class="tabs" id="ex-filter" role="group" aria-label="按参考标签筛选">
+        <button data-f="all" class="active" type="button">全部</button>
+        <button data-f="1" type="button">有火</button>
+        <button data-f="0" type="button">安全</button>
+      </div>
+      <span class="spacer"></span>
+      <button id="close-examples" class="text-button" type="button">关闭</button>
+    </div>
+    <p class="modal-note">图片取自初赛测试集。参考标签是冻结模型在参考 GPU 上的输出，不是人工标注。</p>
+    <div id="examples-grid" class="contact contact-dense"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="alert" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -79,7 +79,8 @@ class PackagingMapping(unittest.TestCase):
                      if line.strip() and not line.startswith("#")]
             self.assertTrue(lines, f"{name} is empty")
             for line in lines:
-                self.assertNotIn(">=", line, f"{name}: floating specifier {line}")
+                spec = line.split(";", 1)[0]  # environment markers may compare platform releases with >=
+                self.assertNotIn(">=", spec, f"{name}: floating specifier {line}")
                 self.assertNotIn("+cu128", line, f"{name}: local version label breaks plain pip")
                 self.assertRegex(line, r"^[A-Za-z0-9_.\-]+==", f"{name}: unpinned line {line}")
         train = (ROOT / "requirements-train.txt").read_text(encoding="utf-8")

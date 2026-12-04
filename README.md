@@ -17,6 +17,20 @@ uv run python src/inference/infer_directory.py --input some/dir --output /tmp/d.
 
 目录入口递归读取 JPG、JPEG、PNG。两个入口都输出 UTF-8 JSON，例如 `{"predictions":{"img.jpg":1}}`。键为图片的相对路径，`1` 表示有火，`0` 表示安全。
 
+### 可视化界面
+
+本地 WebUI 先在原图上画出 YOLO 检测、经 DINOv2 复核的候选框，九路特征算完后再给出判定，并显示热力图、火点、融合贡献、多视角评分和各分支耗时。判定规则、权重和 `config/` 与上面的推理入口相同；`src/webui/` 不进决赛包。
+
+```bash
+uv sync --extra webui
+uv run python src/webui/serve.py                         # http://127.0.0.1:7860
+uv run python src/webui/serve.py --device cpu --port 8080
+```
+
+`--device auto` 依次选择支持 BF16 的 CUDA、macOS 14 及以上的 Apple GPU（MPS）和 CPU。MPS 和 CPU 的浮点误差可能让紧贴阈值的图片得到不同结论，复现决赛结果请用 CUDA。权重目录与配置目录的查找方式同上，也可用 `--weights`、`--config` 指定。示例库默认读取 `dist/selftest/images/`，参考标签取自 `dist/selftest/results/directory_predictions.json`；用 `--examples`、`--reference` 可换成其他目录和标签文件。
+
+`POST /api/analyze`（multipart 字段 `file`）和 `POST /api/examples/{name}/analyze` 返回完整 JSON 报告。加 `?stream=true` 后按行返回 NDJSON：先是带原图尺寸和候选框的 `preview`，再是带完整报告的 `result`；只有 `result` 含判火结论。接口文档在 `/api/docs`。
+
 ## 决赛打包
 
 按[部署与自测说明](docs/submission.md)在 GPU 上断网复跑：200 次单图和 1 次整目录的结果须逐图一致。将自测图、清单和结果放入 `dist/selftest/`，另备 `dist/承诺书.pdf`（全队签字，单页）和 `dist/信息核对表.xlsx`。打包时替换示例中的队名和队长姓名：
