@@ -2,7 +2,7 @@
 
 监控场景火情识别（算法 1）。当前模型 N9 对每张图独立推理，融合 DINOv3（含细分小块）、SigLIP 和经 DINOv2 复核的 YOLO26m 检测结果。
 
-![FlameWatch 火情复核界面操作实录](docs/figures/webui-demo.avif)
+![FlameWatch v5 火情复核界面操作实录](docs/figures/FlameWatch-v5-demo-fixed.gif)
 
 ## 运行推理
 
@@ -50,5 +50,11 @@ uv run --with pypdf==6.1.1 python src/scripts/dev/package_submission.py \
 - 11/22（第 5 轮）：T4 用细分图块重训 LoRA。
 - 11/23（第 6 轮）：N6 加入初赛 testA 的 4,594 张无火图，重训分类头、LoRA 和复核器。
 - 11/24–25（第 7 至 10 轮）：推理加入 4×3 和 6×4 细分小块分数；N9 用 testA 无火图的细分小块作难负例重训 LoRA，testA 嵌套 F1 从 0.8119 升到 0.8607。
+
+## 关于 SigLIP 分支的取舍
+
+SigLIP（B/16）本身是面向通用图文语义对齐预训练的双塔模型，推理时会将输入画面压缩至固定分辨率，并不擅长定位监控场景中像素占比极小的远距离火点，本系统也未使用其文本塔能力，同时还会引入额外的编码器显存与推理耗时开销；从纯火情识别的架构设计来看，SigLIP 并非理想选型。
+
+但在 5 折按摄像头分组交叉验证中，将其角窗与整图分类头输出（`siglip_crop`、`siglip_whole`）作为辅助特征并入线性融合层后，测试集指标仍有微小正向提升。因此决赛冻结版 N9 出于竞赛指标收益保留了该分支（直接沿用 N6 冻结权重，未再重训）；若面向生产环境精简部署，建议优先移除 SigLIP 分支，仅保留 DINOv3 多尺度局部感知与经 DINOv2 复核的 YOLO26m 检测主线。
 
 训练和校准见[训练说明](src/training/README.md)；第三方代码来源与许可见 [docs/vendor.md](docs/vendor.md)。
