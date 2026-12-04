@@ -2,6 +2,8 @@
 
 监控场景火情识别（算法 1）。当前模型 N9 对每张图独立推理，融合 DINOv3（含细分小块）、SigLIP 和经 DINOv2 复核的 YOLO26m 检测结果。
 
+![FlameWatch 火情复核界面操作实录](docs/figures/webui-demo.avif)
+
 ## 运行推理
 
 使用 Linux x86_64、Python 3.12 和 [uv](https://docs.astral.sh/uv/)。NVIDIA 显卡需原生支持 BF16，驱动需支持 CUDA 12.8。
