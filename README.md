@@ -2,7 +2,7 @@
 
 监控场景火情识别（算法 1）。当前模型 N9 对每张图独立推理，融合 DINOv3（含细分小块）、SigLIP 和经 DINOv2 复核的 YOLO26m 检测结果。
 
-![FlameWatch 火情复核界面操作实录](docs/figures/webui-demo.gif)
+![FlameWatch 火情复核界面操作实录](docs/figures/webui-demo.avif)
 
 ## 运行推理
 
